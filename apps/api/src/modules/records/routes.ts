@@ -71,6 +71,16 @@ const FIELDS: Record<string, FieldSpec[]> = {
     { key: 'registry.fr.recherche_entreprises.directors_count', label: 'Directors', format: countOf },
     { key: 'registry.fr.cnil_dpo.listed', label: 'On the CNIL DPO list', format: yesNo },
   ],
+  AU: [
+    { key: 'registry.au.abr.abn_status', label: 'ABN status', format: (value) => { const words = String(value); return words.charAt(0).toUpperCase() + words.slice(1); } },
+    { key: 'registry.au.abr.abn', label: 'ABN' },
+    { key: 'registry.au.abr.acn', label: 'ACN' },
+    { key: 'registry.au.abr.entity_type', label: 'Type' },
+    { key: 'registry.au.abr.abn_status_from', label: 'ABN status since' },
+    { key: 'registry.au.abr.gst_registered', label: 'GST registered', format: yesNo },
+    { key: 'registry.au.abr.gst_registered_from', label: 'GST registered since' },
+    { key: 'registry.au.abr.state', label: 'State' },
+  ],
   // Any other country: only what every country has (sanctions, below) until its register is built.
 };
 

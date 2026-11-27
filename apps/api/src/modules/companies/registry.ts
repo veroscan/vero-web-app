@@ -49,7 +49,12 @@ function genericFields(prefix: string): { name: string[]; number: string[]; type
   const under = (names: string[]) => names.map((name) => `${prefix}.${name}`);
   return {
     name: under(['registered_name', 'company_name', 'legal_name', 'name']),
-    number: under(['registry_number', 'company_number', 'organisation_number', 'business_id', 'number']),
+    // Each register's own name for its number: ABN (AU), UEN (SG), NZBN (NZ), KvK (NL), CVR (DK), KRS (PL),
+    // IČO (CZ), organisation number (NO), corporation number (CA), UID (CH), register number (DE).
+    number: under([
+      'registry_number', 'company_number', 'organisation_number', 'business_id', 'number', 'abn', 'uen', 'nzbn', 'kvk_number',
+      'cvr_number', 'krs_number', 'ico', 'org_number', 'corporation_number', 'uid', 'register_number',
+    ]),
     type: under(['legal_form', 'entity_type', 'type', 'legal_form_code']),
     formed: under(['incorporated_on', 'registered_on', 'founded_on', 'created_on', 'formed_on']),
   };
@@ -73,7 +78,7 @@ function notAvailable(country: string, checkedAt: Date): RegistrySearchResponse 
 }
 
 /** Fact names a register uses for the company's status. */
-const STATUS_KEYS = ['status', 'company_status', 'vendor_status'];
+const STATUS_KEYS = ['status', 'company_status', 'vendor_status', 'abn_status', 'entity_status', 'current_status', 'business_id_status', 'trade_register_status'];
 
 /** "active" reads "Active", "voluntary-liquidation" reads "Voluntary liquidation". Anything else stays as the register said it. */
 function statusWords(status: string): string {
