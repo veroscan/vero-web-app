@@ -218,11 +218,15 @@ function timedOut(connector: Connector, now: Date, message: string): SourceResul
 
 /** A source that hangs or breaks is that source's problem. The others carry on. */
 export async function lookupSafely(deps: AppDeps, connector: Connector, ref: Parameters<Connector['lookup']>[0]): Promise<SourceResult> {
+  // A source may ask for longer, but never past the time this scan is held for (most of the lease),
+  // or a second worker could take the scan over while we're still waiting.
+  const longest = deps.config.scanLeaseSeconds * 800;
+  const waitMs = Math.max(deps.config.connectorTimeoutMs, Math.min(connector.maxWaitMs ?? 0, longest));
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<SourceResult>((resolve) => {
     timer = setTimeout(
       () => resolve(timedOut(connector, deps.now(), `${connector.sourceName} took too long to answer.`)),
-      deps.config.connectorTimeoutMs,
+      waitMs,
     );
     timer.unref();
   });

@@ -103,6 +103,8 @@ export interface Connector {
   configured?: boolean;
   /** A backup company register (OpenCorporates): asked only where the country's own register isn't switched on. */
   fallbackRegister?: boolean;
+  /** How long a scan may wait for this source, where it needs longer than the usual limit. */
+  maxWaitMs?: number;
   lookup(input: CompanyRef): Promise<SourceResult>;
 }
 

@@ -825,6 +825,44 @@ describe('sanctions.lists', () => {
     }
   });
 
+  it('keeps the long download limit when the general source limit is shorter', async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = ((_url: string, init?: RequestInit) => new Promise((resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        setTimeout(() => resolve(new Response(sample('ofac-sdn.csv'))), 90_000);
+      })) as NonNullable<Parameters<typeof createSanctionsConnector>[0]['fetch']>;
+      const pending = createSanctionsConnector({ env: { SANCTIONS_LISTS: 'ofac' }, fetch: slow, sleep: noSleep, retries: 0, timeoutMs: 20_000, now: NOW }).lookup({ name: 'Kestrel Pay Inc.', jurisdiction: 'US-DE' });
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect((await pending).status).toBe('not_found');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('downloads the lists side by side, and two lookups at once share each download', async () => {
+    const asked: string[] = [];
+    const held: (() => void)[] = [];
+    const gated = ((url: string) => new Promise((resolve) => {
+      const file = Object.keys(routes).find((name) => url.includes(name)) as keyof typeof routes;
+      asked.push(file);
+      held.push(() => resolve(new Response(routes[file])));
+    })) as NonNullable<Parameters<typeof createSanctionsConnector>[0]['fetch']>;
+    const c = createSanctionsConnector({ env: { SANCTIONS_LISTS: 'ofac,uk,un' }, fetch: gated, sleep: noSleep, retries: 0, now: NOW });
+    const first = c.lookup({ name: 'A Ltd', jurisdiction: 'GB' });
+    const second = c.lookup({ name: 'B Ltd', jurisdiction: 'GB' });
+    await new Promise((resolve) => setImmediate(resolve));
+    // All three asked for before any has arrived, and only once each.
+    expect([...asked].sort()).toEqual(['UK-Sanctions-List.csv', 'consolidated.xml', 'sdn.csv']);
+    held.forEach((release) => release());
+    expect((await first).status).toBe('not_found');
+    expect((await second).status).toBe('not_found');
+  });
+
+  it('asks a scan to wait longer for it than for an ordinary source', () => {
+    expect(connector().maxWaitMs).toBeGreaterThanOrEqual(3 * 60_000);
+  });
+
   it('is unavailable if the setting names no real list', async () => {
     expect((await connector(fakeFetch({}), 'nope').lookup({ name: 'A', jurisdiction: 'GB' })).status).toBe('unavailable');
   });
