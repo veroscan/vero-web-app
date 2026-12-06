@@ -87,7 +87,13 @@ describe('schemas', () => {
     expect(countryCoverage('AU', { registryOn: true }).level).toBe('registry');
     expect(countryCoverage('AU', { registryOn: false }).level).toBe('international');
     expect(countryCoverage('FR', { registryOn: false }).level).toBe('international');
-    expect(countryCoverage('GB', { registryOn: false }).level).toBe('full');
+    // Its own laws can be checked, but "full" would claim the register too.
+    expect(countryCoverage('GB', { registryOn: false })).toEqual({
+      level: 'international',
+      sentence: "We can check the United Kingdom's own laws and sanctions lists for companies in the United Kingdom, but not yet the United Kingdom's company register.",
+    });
+    expect(countryCoverage('US-DE', { registryOn: false }).sentence).toBe("We can check Delaware's own laws and sanctions lists for companies in Delaware, but not yet Delaware's company register.");
+    expect(countryCoverage('NG', { registryOn: true }).level).toBe('full');
     expect(countryCoverage('AU').level).toBe('international');
     expect(countryCoverage('AU', { registryOn: true, countryRules: true }).sentence).toBe(
       "We can check international rules, sanctions, Australia's company register and a first set of Australia's own rules (not yet reviewed) for companies in Australia.",

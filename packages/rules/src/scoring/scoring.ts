@@ -183,16 +183,21 @@ export interface ScoreRange {
 export function freePlanRange(findings: readonly ScorableFinding[]): ScoreRange | null {
   const { overall, open_critical: openCritical, coverage: used } = scoreFindings(findings.filter((f) => f.free_plan_evidence === true));
   if (overall === null) return null;
-  const { half_width: half, round_to: step } = SCORING.free_plan;
+  const { half_width: half, round_to: step, thin_widen: widen } = SCORING.free_plan;
   const snap = (value: number) => Math.round(value / step) * step;
   const top = Math.min(100, snap(overall + half));
   // A range can read "65 to 74": its top respects the urgent cap too.
   const high = openCritical > 0 ? Math.min(top, SCORING.overall_critical_cap) : top;
+  const coverage = { counted: used.counted, total: coverageOf(findings).total };
+  // The less we could check, the further the bottom drops, so a thin read never looks certain.
+  const needed = SCORING.status.healthy_needs_coverage;
+  const share = coverage.total === 0 ? 0 : coverage.counted / coverage.total;
+  const thin = share >= needed ? 0 : ((needed - share) / needed) * widen;
   return {
-    low: Math.min(Math.max(0, snap(overall - half)), high),
+    low: Math.min(Math.max(0, snap(overall - half - thin)), high),
     high,
     basis: 'questionnaire_and_public_data',
-    coverage: { counted: used.counted, total: coverageOf(findings).total },
+    coverage,
     held_by_urgent: high < top,
   };
 }

@@ -349,12 +349,15 @@ export function countryPlace(code: string): string {
  * The level for a company registered here. `registryOn`, when the caller knows it, says whether
  * the country's own official company register is switched on (the API works it out from the
  * sources it built). Then "registry" is honest only while that register is on, and a country
- * without one stays "international". "full" is never raised or lowered by it. Without
- * `registryOn` (the web app, for example), COVERAGE_LEVELS is the default.
+ * without one stays "international". A "full" country is full only while its register is on
+ * too: with it off, it checks its own laws but not its register, so it shows as "international"
+ * and the sentence names the laws (5 Dec 2026). Without `registryOn` (the web app, for
+ * example), COVERAGE_LEVELS is the default.
  */
 export function coverageLevelOf(code: string, registryOn?: boolean): CoverageLevel {
   const listed = COVERAGE_LEVELS[code] ?? 'international';
-  if (listed === 'full' || registryOn === undefined) return listed;
+  if (registryOn === undefined) return listed;
+  if (listed === 'full') return registryOn ? 'full' : 'international';
   return registryOn ? 'registry' : 'international';
 }
 
@@ -381,6 +384,9 @@ export function countryCoverage(code: string, options: { countryRules?: boolean;
   const own = possessive(place);
   if (level === 'full') {
     return { level, sentence: `We can check ${own} own company register and laws, and sanctions lists, for companies in ${place}.` };
+  }
+  if (COVERAGE_LEVELS[code] === 'full') {
+    return { level, sentence: `We can check ${own} own laws and sanctions lists for companies in ${place}, but not yet ${own} company register.` };
   }
   if (level === 'registry') {
     return {

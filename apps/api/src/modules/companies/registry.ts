@@ -86,7 +86,11 @@ function statusWords(status: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function toResponse(result: SourceResult, connector: Connector, country: string, checkedAt: Date, fallbackName: string): RegistrySearchResponse {
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function toResponse(result: SourceResult, connector: Connector, country: string, checkedAt: Date, fallbackName: string, searchedByNumber: boolean): RegistrySearchResponse {
   const base = {
     sourceName: connector.sourceName,
     checkedAt: checkedAt.toISOString(),
@@ -132,6 +136,17 @@ function toResponse(result: SourceResult, connector: Connector, country: string,
           matchConfidence: result.matchConfidence,
           status: candidate.status ? statusWords(candidate.status) : null,
         })),
+      };
+    case 'unsupported':
+      // The register answers only by number (Poland's KRS, Canada's federal API). That isn't the
+      // register being down: say how to search it instead.
+      return {
+        ...base,
+        outcome: 'not_available',
+        message: searchedByNumber
+          ? (result.message ?? `${connector.sourceName} couldn't look up that number. Check it, or enter the details yourself.`)
+          : `${capitalise(connector.sourceName)} can't be searched by name. Type the company's registration number instead, or enter the details yourself.`,
+        candidates: [],
       };
     case 'not_found':
       return {
@@ -220,6 +235,6 @@ export function registerRegistryRoutes(app: FastifyInstance, deps: AppDeps): voi
       jurisdiction: query.country,
       ...(isNumber ? { [numberField]: query.q } : {}),
     });
-    return { ...toResponse(result, connector, query.country, deps.now(), query.q), countryCoverage };
+    return { ...toResponse(result, connector, query.country, deps.now(), query.q, isNumber), countryCoverage };
   });
 }

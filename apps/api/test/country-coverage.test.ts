@@ -11,11 +11,13 @@ import { coverageFor, registryOnFor } from '../src/modules/scans/facts';
 const live = (env: Record<string, string> = {}) => createConnectors({ env: { NODE_ENV: 'test', ...env }, now: () => new Date('2026-11-16T09:00:00Z') });
 
 describe('honest coverage level, from the connectors that were built', () => {
-  it('keeps US-DE, GB and NG at full, whatever is switched on', () => {
+  it('puts US-DE, GB and NG at full only while their own register is switched on', () => {
     for (const code of ['US-DE', 'GB', 'NG']) {
-      expect(coverageFor(code, live()).level, code).toBe('full');
-      expect(coverageFor(code, live()).sentence).toBe(countryCoverage(code).sentence);
+      expect(coverageFor(code, live()).level, code).toBe('international');
+      expect(coverageFor(code, live()).sentence, code).toMatch(/own laws.*but not yet .* company register/);
     }
+    expect(coverageFor('GB', live({ COMPANIES_HOUSE_API_KEY: 'test-key' })).level).toBe('full');
+    expect(coverageFor('GB', live({ COMPANIES_HOUSE_API_KEY: 'test-key' })).sentence).toBe(countryCoverage('GB').sentence);
   });
 
   it('puts Australia at international without its ABN Lookup key, and at registry with it', () => {
