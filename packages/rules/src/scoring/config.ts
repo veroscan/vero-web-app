@@ -6,7 +6,7 @@ import type { Severity } from '../schema.js';
  * `method_version` when you do, because every snapshot records it.
  */
 export const SCORING = {
-  method_version: '2026.11-draft.7',
+  method_version: '2026.12-draft.8',
 
   severity_weights: { critical: 10, high: 6, medium: 3, low: 1 } satisfies Record<Severity, number>,
 
@@ -39,6 +39,12 @@ export const SCORING = {
     /** A score of 62 shows as "55 to 70". */
     half_width: 7.5,
     round_to: 5,
+    /**
+     * A thin read drops the bottom of the range by up to this much (5 Dec 2026): the full amount
+     * with nothing counted, nothing once half the checks count (status.healthy_needs_coverage).
+     * Two passing checks out of sixty read "60 to 100", not "95 to 100".
+     */
+    thin_widen: 30,
   },
 
   badge: {

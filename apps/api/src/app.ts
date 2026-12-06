@@ -13,6 +13,7 @@ import { registerJobHandlers } from './jobs';
 import { registerAdminRoutes } from './modules/admin/routes';
 import { registerAuditRoutes } from './modules/audit/routes';
 import { registerAuthRoutes } from './modules/auth/routes';
+import { isNativeClient, SESSION_COOKIE } from './modules/auth/session';
 import { registerBillingRoutes } from './modules/billing/routes';
 import { registerCompanyRoutes } from './modules/companies/routes';
 import { registerDeadlineRoutes } from './modules/deadlines/routes';
@@ -20,6 +21,7 @@ import { registerNotificationRoutes } from './modules/notifications/routes';
 import { registerQuestionnaireRoutes } from './modules/questionnaire/routes';
 import { registerRecordRoutes } from './modules/records/routes';
 import { registerReportRoutes } from './modules/reports/routes';
+import { registerWaitlistRoutes, WAITLIST_PATH } from './modules/waitlist/routes';
 import { registerReviewRoutes } from './modules/review/routes';
 import { registerScanRoutes } from './modules/scans/routes';
 import { registerSearchRoutes } from './modules/search/routes';
@@ -160,9 +162,13 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(cookie);
   await app.register(cors, {
-    origin: config.allowedOrigins,
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    // The website may post its waitlist form, and nothing else: it gets no credentials.
+    delegator: (request, done) => {
+      const origin = request.headers.origin;
+      if (origin && config.allowedOrigins.includes(origin)) return done(null, { origin: true, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] });
+      if (origin && config.websiteOrigins.includes(origin) && (request.url ?? '').startsWith(WAITLIST_PATH)) return done(null, { origin: true, credentials: false, methods: ['POST'] });
+      return done(null, { origin: false });
+    },
   });
   // Per-instance safety net for every route. Sign-in limits are stricter and live in Postgres.
   await app.register(rateLimit, {
@@ -178,6 +184,8 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
   app.addHook('onRequest', async (request) => {
     if (!STATE_CHANGING.has(request.method)) return;
     if (request.routeOptions.config?.skipOriginCheck === true) return;
+    // The phone app: no cookie to ride on, and its marking header can't be sent cross-site (see session.ts).
+    if (isNativeClient(request) && !request.cookies[SESSION_COOKIE]) return;
     const origin = originOf(request);
     if (!origin || !config.allowedOrigins.includes(origin)) throw errors.originNotAllowed();
   });
@@ -223,6 +231,7 @@ export async function buildApp(deps: AppDeps, options: BuildAppOptions = {}): Pr
   registerQuestionnaireRoutes(app, deps);
   registerScanRoutes(app, deps);
   registerReportRoutes(app, deps);
+  registerWaitlistRoutes(app, deps);
   registerBillingRoutes(app, deps);
   registerVaultRoutes(app, deps);
   registerGithubRoutes(app, deps);

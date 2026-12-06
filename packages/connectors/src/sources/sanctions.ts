@@ -50,6 +50,9 @@ const POSSIBLE_MATCH = 0.88;
  */
 export const LIST_DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 
+/** How long a scan waits for the first download of the day: on 5 Dec 2026 one list took 72 seconds. */
+export const LIST_SCAN_WAIT_MS = 3 * 60_000;
+
 /** OFAC sdn.csv has no header: ent_num, name, type, program, ... An entity's type is "-0-". */
 export function parseOfacCsv(csv: string): string[] {
   return parseCsv(csv)
@@ -229,6 +232,8 @@ type ListRead = { names: string[]; checkedAt: Date | null } | { stale: Date };
 export function createSanctionsConnector(deps: ConnectorDeps): Connector {
   const now = deps.now ?? (() => new Date());
   const loaded = new Map<SanctionsListId, { names: string[]; at: number }>();
+  /** Downloads under way, so scans that arrive together share one. */
+  const downloading = new Map<SanctionsListId, Promise<string[]>>();
   const fromCopy: Record<SanctionsListId, Map<string, string[]>> = { ofac: new Map(), uk: new Map(), un: new Map(), fr: new Map(), eu: new Map() };
   const DAY = 24 * 3600 * 1000;
   const listUserAgent = deps.env['REFERENCE_USER_AGENT']?.trim() || DEFAULT_LIST_USER_AGENT;
@@ -243,12 +248,21 @@ export function createSanctionsConnector(deps: ConnectorDeps): Connector {
     }
     const held = loaded.get(id);
     if (held && now().getTime() - held.at < DAY) return { names: held.names, checkedAt: null };
+    let pending = downloading.get(id);
+    if (!pending) {
+      pending = download(id, http).finally(() => downloading.delete(id));
+      downloading.set(id, pending);
+    }
+    return { names: await pending, checkedAt: null };
+  }
+
+  async function download(id: SanctionsListId, http: Http): Promise<string[]> {
     const response = await http(SANCTIONS_LISTS[id].url, id === 'fr' ? { headers: { 'User-Agent': listUserAgent, Accept: 'application/json' } } : id === 'eu' ? { headers: { 'User-Agent': listUserAgent } } : {});
     if (response.status !== 200) throw new SourceError(`We couldn't read the ${SANCTIONS_LISTS[id].name}.`);
     const names = parseList(id, response.text);
     if (names.length === 0) throw new SourceError(`The ${SANCTIONS_LISTS[id].name} came back empty.`);
     loaded.set(id, { names, at: now().getTime() });
-    return { names, checkedAt: null };
+    return names;
   }
 
   return defineConnector({
@@ -263,6 +277,7 @@ export function createSanctionsConnector(deps: ConnectorDeps): Connector {
     homeUrl: SANCTIONS_LISTS.ofac.url,
     requiredEnv: ['SANCTIONS_LISTS'],
     ttlSeconds: 24 * 3600,
+    maxWaitMs: LIST_SCAN_WAIT_MS,
     async lookup(ref, { http, env }) {
       // The timeout for these large files is set where the connector is built, below.
       const lists = chosenLists(env['SANCTIONS_LISTS']);
@@ -273,8 +288,8 @@ export function createSanctionsConnector(deps: ConnectorDeps): Connector {
       // if one stored copy is too old the answer is "unavailable": "no match" would be untrue.
       const read: { id: SanctionsListId; names: string[]; checkedAt: Date | null }[] = [];
       const stale: { id: SanctionsListId; at: Date }[] = [];
-      for (const id of lists) {
-        const result = await namesFor(id, http);
+      const results = await Promise.all(lists.map(async (id) => ({ id, result: await namesFor(id, http) })));
+      for (const { id, result } of results) {
         if ('stale' in result) stale.push({ id, at: result.stale });
         else read.push({ id, ...result });
       }
@@ -304,5 +319,6 @@ export function createSanctionsConnector(deps: ConnectorDeps): Connector {
       const clean = oldest ? `No match on the lists we checked.${note}` : 'No match on the lists we checked today.';
       return { status: 'not_found', sourceUrl, facts: [...facts, { key: `${P}.match`, value: false }, { key: `${P}.possible_match`, value: false }], message: clean };
     },
-  }, { ...deps, timeoutMs: deps.timeoutMs ?? LIST_DOWNLOAD_TIMEOUT_MS });
+    // The API passes its general limit for a source, which is far too short for these files.
+  }, { ...deps, timeoutMs: Math.max(deps.timeoutMs ?? 0, LIST_DOWNLOAD_TIMEOUT_MS) });
 }

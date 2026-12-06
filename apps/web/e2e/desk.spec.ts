@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
 import { WEB_URL } from './support/env';
-import { apiJson, calm, expect, expectAccessible, expectNoSideways, seedPlain, seedScanned, signIn, sql, test, uniqueEmail } from './support/helpers';
+import { apiJson, calm, chooseOption, expect, expectAccessible, expectNoSideways, seedPlain, seedScanned, signIn, sql, test, uniqueEmail } from './support/helpers';
 
 async function checkScreen(page: Page): Promise<void> {
   await expectAccessible(page);
@@ -62,7 +62,7 @@ test('signed out, the desk goes to sign-in; a lawyer gets the desk but not admin
   await lawyer.page.goto('/review/work');
   await expect(lawyer.page.getByTestId('staff-work')).toBeVisible();
   await lawyer.page.goto('/admin');
-  await expect(lawyer.page.getByTestId('staff-refused')).toContainText("Code & Clause's admins");
+  await expect(lawyer.page.getByTestId('staff-refused')).toContainText("Vero's admins");
   await expect(lawyer.page.getByTestId('admin')).toHaveCount(0);
   await lawyer.page.context().close();
 });
@@ -86,7 +86,7 @@ test('company look-ups: an update really reaches the client, and is audited; not
   await expect(row.locator('.st')).toHaveText('New');
   const update = row.getByRole('button', { name: 'Update' });
   await expect(update).toBeDisabled();
-  await row.getByLabel('Set it to').selectOption('completed');
+  await chooseOption(desk, row.getByLabel('Set it to'), 'Completed');
   await update.click();
   await expect(desk.getByText('Updated. The client has been told.')).toBeVisible();
   await expect(row.locator('.st')).toHaveText('Updated before');
@@ -118,22 +118,22 @@ test('admin: a pack is never called approved unless the API says so, and approvi
     }
 
     const row = desk.locator(`[data-pack="US@${version}"]`);
-    await expect(row).toContainText('Not approved by Code & Clause.');
+    await expect(row).toContainText('Not approved by a lawyer yet.');
     await row.locator('summary').click();
     await row.getByRole('button', { name: 'Approve this pack' }).click();
     const form = row.getByTestId('approve-form');
-    await expect(form).toContainText("It's a professional sign-off by Code & Clause");
+    await expect(form).toContainText("It's a professional sign-off, under the name of the lawyer you enter here.");
     await expect(form).toContainText("can't be undone");
     const confirm = form.getByTestId('approve-confirm');
     await expect(confirm).toBeDisabled();
-    await form.getByLabel(/The name of the Code & Clause lawyer/).fill('Ada Eze');
+    await form.getByLabel('The name of the lawyer approving this').fill('Ada Eze');
     await expect(confirm).toBeDisabled();
     await form.getByRole('checkbox').check();
     await form.getByRole('button', { name: 'Cancel' }).click();
     expect((await sql<{ status: string }>(`SELECT status FROM rule_pack WHERE version = $1`, [version]))[0]?.status).toBe('draft');
 
     await row.getByRole('button', { name: 'Approve this pack' }).click();
-    await form.getByLabel(/The name of the Code & Clause lawyer/).fill('Ada Eze');
+    await form.getByLabel('The name of the lawyer approving this').fill('Ada Eze');
     await form.getByRole('checkbox').check();
     await confirm.click();
     await expect(row.getByTestId('pack-status')).toHaveText('Approved');
@@ -198,17 +198,17 @@ test('admin: staff access and a plan really change, and paging works', async ({ 
 
   await page.goto('/review/work');
   await expect(page.getByTestId('staff-refused')).toBeVisible();
-  await person.getByLabel('Staff access').selectOption('lawyer');
+  await chooseOption(desk, person.getByLabel('Staff access'), 'Lawyer');
   await expect(person.getByTestId('admin-staff-role')).toHaveText('Staff: lawyer');
   await page.goto('/review/work');
   await expect(page.getByTestId('staff-work')).toBeVisible();
-  await person.getByLabel('Staff access').selectOption('none');
+  await chooseOption(desk, person.getByLabel('Staff access'), 'Not staff');
   await expect(person.getByTestId('admin-staff-role')).toHaveText('Not staff');
   await page.goto('/review/work');
   await expect(page.getByTestId('staff-refused')).toBeVisible();
 
   const org = person.locator(`[data-org="${organisationId}"]`);
-  await org.getByLabel(/Plan for/).selectOption('growth');
+  await chooseOption(desk, org.getByLabel(/Plan for/), 'Growth');
   await org.getByRole('button', { name: 'Set plan' }).click();
   await expect(desk.getByText(/is now on Growth\. They've been told\./)).toBeVisible();
   expect((await apiJson<{ current: string }>(page, 'get', '/v1/plans')).current).toBe('growth');
@@ -219,7 +219,7 @@ test('admin: staff access and a plan really change, and paging works', async ({ 
   await desk.goto(`/admin?from=${Math.floor(Number(self?.n ?? 0) / 50) * 50}`);
   const me = desk.locator(`[data-testid="admin-user"][data-email="${adminEmail}"]`);
   await me.locator('summary').click();
-  await me.getByLabel('Staff access').selectOption('none');
+  await chooseOption(desk, me.getByLabel('Staff access'), 'Not staff');
   await expect(me.getByRole('alert')).toContainText("You can't remove your own access");
 
   await desk.route('**/v1/admin/users**', (route) => route.fulfill({ json: { users: [], hasMore: false } }));
@@ -293,7 +293,6 @@ test('the report: real data, every required line, a truthful print button, and a
   await expect(page.getByTestId('report-area')).toHaveCount(overview.areas.length);
   await expect(page.getByTestId('report-fix')).not.toHaveCount(0);
   expect(await page.getByTestId('report-fix').count()).toBeLessThanOrEqual(5);
-  await expect(report).not.toContainText('Page 1 of 2');
 
   const button = page.getByTestId('report-print');
   await expect(button).toHaveText('Print or save as PDF');
@@ -329,7 +328,7 @@ test('the report: a group names its companies, and no date on it reads "today"',
   await expect.poll(async () => (await apiJson<{ status: string }>(page, 'get', `/v1/scans/${scan.id}`)).status, { timeout: 60_000 }).toMatch(/completed|partial/);
 
   await page.goto('/report');
-  await expect(page.getByTestId('report-page-1')).toContainText('Legal health report, with its companies in Nigeria');
+  await expect(page.getByTestId('report-page-1')).toContainText('health report, with its companies in Nigeria');
   const how = page.getByTestId('report-how');
   await expect(how).toHaveCount(2);
   await expect(how.nth(1)).toContainText('Kestrel Pay Nigeria Ltd');

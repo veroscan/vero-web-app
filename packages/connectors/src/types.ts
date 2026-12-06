@@ -72,7 +72,8 @@ export interface Provenance {
  */
 export type SourceStatus = 'found' | 'not_found' | 'ambiguous' | 'error' | 'unsupported' | 'unavailable' | 'waiting';
 
-export interface Candidate { name: string; identifier?: string }
+/** One possible match. `status` is the company's own status on the register, only when the source's answer includes it. */
+export interface Candidate { name: string; identifier?: string; status?: string }
 
 export interface SourceResult {
   connector: string;
@@ -102,6 +103,8 @@ export interface Connector {
   configured?: boolean;
   /** A backup company register (OpenCorporates): asked only where the country's own register isn't switched on. */
   fallbackRegister?: boolean;
+  /** How long a scan may wait for this source, where it needs longer than the usual limit. */
+  maxWaitMs?: number;
   lookup(input: CompanyRef): Promise<SourceResult>;
 }
 

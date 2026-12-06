@@ -91,7 +91,7 @@ describe('scan pipeline', () => {
       [company.id],
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.method_version).toBe('2026.11-draft.7');
+    expect(rows[0]?.method_version).toBe('2026.12-draft.8');
     expect(rows[0]?.rule_pack_versions).toEqual({ GB: expect.stringMatching(/^\d+\.\d+\.\d+$/) as string });
     const packs = await h.admin.query<{ status: string; approved_by: string | null }>(`SELECT status, approved_by FROM rule_pack`);
     expect(packs.rows.length).toBeGreaterThanOrEqual(4);

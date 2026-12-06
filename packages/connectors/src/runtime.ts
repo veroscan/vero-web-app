@@ -153,6 +153,8 @@ export interface ConnectorDefinition {
   rateLimit?: { requests: number; perMs: number };
   /** How long a good answer may be reused. */
   ttlSeconds?: number;
+  /** How long a scan may wait, where this source needs longer than the usual limit. */
+  maxWaitMs?: number;
   lookup(ref: CompanyRef, ctx: LookupContext): Promise<LookupOutcome>;
 }
 
@@ -212,6 +214,7 @@ export function defineConnector(definition: ConnectorDefinition, deps: Connector
     capabilities: definition.capabilities,
     factPrefix: definition.factPrefix,
     sourceName: definition.sourceName,
+    ...(definition.maxWaitMs ? { maxWaitMs: definition.maxWaitMs } : {}),
     get configured() {
       return isConfigured();
     },

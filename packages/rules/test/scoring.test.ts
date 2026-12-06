@@ -252,6 +252,16 @@ describe('free plan range', () => {
     expect(freePlanRange([f('a', 1, 'gap', 'low', { free_plan_evidence: true })])).toMatchObject({ low: 0 });
   });
 
+  it('widens a thin read downwards, so a few passing checks never look like 95 to 100', () => {
+    const counted = [f('a', 1, 'pass', 'high', { free_plan_evidence: true }), f('b', 1, 'pass', 'high', { free_plan_evidence: true })];
+    const unchecked = Array.from({ length: 58 }, (_, i) => f(`u${i}`, 1, 'verify', 'high', { free_plan_evidence: true }));
+    // 2 of 60 counted: the top stays 100, the bottom drops by nearly the whole allowance.
+    expect(freePlanRange([...counted, ...unchecked])).toMatchObject({ low: 65, high: 100, coverage: { counted: 2, total: 60 } });
+    // At half the checks or more, the usual width.
+    const half = Array.from({ length: 2 }, (_, i) => f(`h${i}`, 1, 'verify', 'high', { free_plan_evidence: true }));
+    expect(freePlanRange([...counted, ...half])).toMatchObject({ low: 95, high: 100 });
+  });
+
   it('has no range without public evidence', () => {
     expect(freePlanRange([f('a', 1, 'pass', 'low', { free_plan_evidence: false })])).toBeNull();
   });

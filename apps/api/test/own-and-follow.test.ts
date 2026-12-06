@@ -208,7 +208,7 @@ describe('the watchlist', () => {
   afterAll(() => h.close());
 
   it('is empty at first, and says how many the plan allows', async () => {
-    expect(await watchlist(h, owner)).toEqual({ companies: [], used: 0, limit: 25 });
+    expect(await watchlist(h, owner)).toMatchObject({ companies: [], used: 0, limit: 25, monitoring: { on: false } });
   });
 
   it('follows a registry candidate, scans its public record, and keeps it off the company list', async () => {
@@ -412,7 +412,7 @@ describe('history and what changed', () => {
     const company = await scannedCompany(h, owner, { legalName: 'History Ltd' });
     const first = await history(owner, company.id);
     expect(first.scans).toHaveLength(1);
-    expect(first.scans[0]).toMatchObject({ kind: 'full', trigger: 'user', methodVersion: '2026.11-draft.7', change: null });
+    expect(first.scans[0]).toMatchObject({ kind: 'full', trigger: 'user', methodVersion: '2026.12-draft.8', change: null });
     expect(first.scans[0]?.score.kind).toBe('exact');
     expect(Object.keys(first.scans[0]?.rulePackVersions ?? {})).toContain('GB');
     // The first look: nothing to compare with yet.

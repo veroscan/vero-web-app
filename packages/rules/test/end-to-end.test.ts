@@ -96,7 +96,7 @@ describe('one company through the whole pipeline', () => {
     expect(score.overall).toBeGreaterThan(0);
     expect(score.overall).toBeLessThan(100);
     expect(score.layers).toHaveLength(6);
-    expect(score.method_version).toBe('2026.11-draft.7');
+    expect(score.method_version).toBe('2026.12-draft.8');
 
     // The founders' IP assignment is open and urgent, so its layer sits at 49 or below.
     const ipLayer = score.layers.find((l) => l.layer === 2);
@@ -111,7 +111,8 @@ describe('one company through the whole pipeline', () => {
 
     const range = freePlanRange(findings);
     expect(range).not.toBeNull();
-    expect((range?.high ?? 0) - (range?.low ?? 0)).toBe(15);
+    // At least the usual 15 points wide; wider when fewer than half the checks counted.
+    expect((range?.high ?? 0) - (range?.low ?? 0)).toBeGreaterThanOrEqual(15);
   });
 
   it('never scores a rule that is waiting for a lawyer', () => {

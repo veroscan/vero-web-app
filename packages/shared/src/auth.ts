@@ -11,6 +11,8 @@ export const requestMagicLinkBodySchema = z.object({
   email: emailSchema,
   /** Carried from an invitation email so a new person joins that team on first sign-in. */
   invitationToken: z.string().min(1).max(200).optional(),
+  /** Sent by the Vero phone app: the link in the email then offers to open the app. */
+  app: z.boolean().optional(),
 });
 export type RequestMagicLinkBody = z.infer<typeof requestMagicLinkBodySchema>;
 
@@ -47,6 +49,11 @@ export const signInResponseSchema = z.object({
   mfaRequired: z.boolean(),
   isNewUser: z.boolean(),
   activeOrganisationId: uuidSchema.nullable(),
+  /**
+   * Only for the phone app (requests marked `x-vero-client: mobile`). It keeps this in the device's
+   * secure store and sends it as a Bearer token. Browsers get an HttpOnly cookie and never this.
+   */
+  sessionToken: z.string().optional(),
 });
 export type SignInResponse = z.infer<typeof signInResponseSchema>;
 
@@ -114,3 +121,27 @@ export const deleteAccountBodySchema = z.object({
   totpCode: totpCodeSchema.optional(),
 });
 export type DeleteAccountBody = z.infer<typeof deleteAccountBodySchema>;
+
+// ---- Sessions ----
+
+export const sessionInfoSchema = z.object({
+  id: uuidSchema,
+  createdAt: isoDateTimeSchema,
+  /** When this session was last used. Updated about once an hour, not on every request. */
+  lastUsedAt: isoDateTimeSchema,
+  /** A coarse label such as "Chrome on Windows", or null when we can't tell. Never an address or location. */
+  device: z.string().nullable(),
+  /** The session making this request. */
+  current: z.boolean(),
+  /** When it ends by itself if it isn't used again. */
+  expiresAt: isoDateTimeSchema,
+});
+export type SessionInfo = z.infer<typeof sessionInfoSchema>;
+
+export const sessionListResponseSchema = z.object({
+  /** Active sessions only, this one first, then the most recently used. */
+  sessions: z.array(sessionInfoSchema),
+});
+export type SessionListResponse = z.infer<typeof sessionListResponseSchema>;
+
+export const sessionParamsSchema = z.object({ sessionId: uuidSchema });

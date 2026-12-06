@@ -70,7 +70,7 @@ describe('results on a paid plan', () => {
     expect(body).not.toHaveProperty('reviewProgress');
     expect(body.topDeadlines.length).toBeGreaterThan(0);
     expect(body.rulePacks).toEqual([{ jurisdiction: 'GB', version: expect.any(String) as string, status: 'draft', mode: 'full' }]);
-    expect(body.methodVersion).toBe('2026.11-draft.7');
+    expect(body.methodVersion).toBe('2026.12-draft.8');
   });
 
   it('the score and points are exactly what the rules package calculates', async () => {
@@ -265,7 +265,8 @@ describe('Free plan, enforced on the server', () => {
     expect(body.score.value).toBeUndefined();
     const range = freePlanRange(findings);
     expect({ low: body.score.low, high: body.score.high }).toEqual({ low: range?.low, high: range?.high });
-    expect(body.score.high - body.score.low).toBe(15);
+    // At least the usual 15 points wide; wider on a thin read (fewer than half the checks counted).
+    expect(body.score.high - body.score.low).toBeGreaterThanOrEqual(15);
     expect(response.body).not.toContain('"value"');
   });
 

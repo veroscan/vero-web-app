@@ -49,7 +49,12 @@ function genericFields(prefix: string): { name: string[]; number: string[]; type
   const under = (names: string[]) => names.map((name) => `${prefix}.${name}`);
   return {
     name: under(['registered_name', 'company_name', 'legal_name', 'name']),
-    number: under(['registry_number', 'company_number', 'organisation_number', 'business_id', 'number']),
+    // Each register's own name for its number: ABN (AU), UEN (SG), NZBN (NZ), KvK (NL), CVR (DK), KRS (PL),
+    // IČO (CZ), organisation number (NO), corporation number (CA), UID (CH), register number (DE).
+    number: under([
+      'registry_number', 'company_number', 'organisation_number', 'business_id', 'number', 'abn', 'uen', 'nzbn', 'kvk_number',
+      'cvr_number', 'krs_number', 'ico', 'org_number', 'corporation_number', 'uid', 'register_number',
+    ]),
     type: under(['legal_form', 'entity_type', 'type', 'legal_form_code']),
     formed: under(['incorporated_on', 'registered_on', 'founded_on', 'created_on', 'formed_on']),
   };
@@ -72,7 +77,20 @@ function notAvailable(country: string, checkedAt: Date): RegistrySearchResponse 
   };
 }
 
-function toResponse(result: SourceResult, connector: Connector, country: string, checkedAt: Date, fallbackName: string): RegistrySearchResponse {
+/** Fact names a register uses for the company's status. */
+const STATUS_KEYS = ['status', 'company_status', 'vendor_status', 'abn_status', 'entity_status', 'current_status', 'business_id_status', 'trade_register_status'];
+
+/** "active" reads "Active", "voluntary-liquidation" reads "Voluntary liquidation". Anything else stays as the register said it. */
+function statusWords(status: string): string {
+  const words = status.trim().replace(/[-_]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function toResponse(result: SourceResult, connector: Connector, country: string, checkedAt: Date, fallbackName: string, searchedByNumber: boolean): RegistrySearchResponse {
   const base = {
     sourceName: connector.sourceName,
     checkedAt: checkedAt.toISOString(),
@@ -83,6 +101,8 @@ function toResponse(result: SourceResult, connector: Connector, country: string,
   const generic = genericFields(connector.factPrefix);
   const pick = (keys: string[]) => keys.map((key) => asString(facts.get(key))).find((value) => value !== null) ?? null;
   const fields = known ?? { name: '', number: '', type: '', formed: '' };
+  // The register's own word for the company's status, only when the answer holds one.
+  const status = pick(STATUS_KEYS.map((name) => `${connector.factPrefix}.${name}`));
   const read = (field: 'name' | 'number' | 'type' | 'formed') => (known ? asString(facts.get(fields[field])) : pick(generic[field]));
   switch (result.status) {
     case 'found':
@@ -98,6 +118,7 @@ function toResponse(result: SourceResult, connector: Connector, country: string,
             entityType: read('type'),
             incorporatedOn: read('formed'),
             matchConfidence: result.matchConfidence,
+            status: status === null ? null : statusWords(status),
           },
         ],
       };
@@ -113,7 +134,19 @@ function toResponse(result: SourceResult, connector: Connector, country: string,
           entityType: null,
           incorporatedOn: null,
           matchConfidence: result.matchConfidence,
+          status: candidate.status ? statusWords(candidate.status) : null,
         })),
+      };
+    case 'unsupported':
+      // The register answers only by number (Poland's KRS, Canada's federal API). That isn't the
+      // register being down: say how to search it instead.
+      return {
+        ...base,
+        outcome: 'not_available',
+        message: searchedByNumber
+          ? (result.message ?? `${connector.sourceName} couldn't look up that number. Check it, or enter the details yourself.`)
+          : `${capitalise(connector.sourceName)} can't be searched by name. Type the company's registration number instead, or enter the details yourself.`,
+        candidates: [],
       };
     case 'not_found':
       return {
@@ -202,6 +235,6 @@ export function registerRegistryRoutes(app: FastifyInstance, deps: AppDeps): voi
       jurisdiction: query.country,
       ...(isNumber ? { [numberField]: query.q } : {}),
     });
-    return { ...toResponse(result, connector, query.country, deps.now(), query.q), countryCoverage };
+    return { ...toResponse(result, connector, query.country, deps.now(), query.q, isNumber), countryCoverage };
   });
 }
